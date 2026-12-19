@@ -5,17 +5,7 @@ Octo is your friend.
 
 ## Get Started
 
-```bash
-npm install --global octofriend
-```
-
-And then:
-
-```bash
-octofriend
-# or, for short:
-octo
-```
+There is a compiled release under releases, I use that to fold it into my nixos config so no other packaged releases sorry.
 
 ![octofriend](https://raw.githubusercontent.com/synthetic-lab/octofriend/main/octofriend.png)
 
