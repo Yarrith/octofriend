@@ -34,6 +34,11 @@ function liveSession({
   return {
     mode: "live",
     liveMode: { trajectoryMode: trajectoryMode(mode), permissionUi, turnState },
+    session: {
+      metadata: { sessionId: null, cwd: "/", cliArgs: { kind: "local" as const } },
+      treeId: null,
+      launchId: null,
+    },
   } as SessionMode;
 }
 

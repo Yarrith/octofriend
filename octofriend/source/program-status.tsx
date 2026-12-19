@@ -4,6 +4,8 @@ import { useApp } from "paintcannon-react";
 import { AppContext } from "paintcannon-react/dist/src/hooks/use-app.js";
 import { logger } from "libocto";
 import { useAppStore, type SessionMode } from "./state.ts";
+import { processes } from "./process-manager.ts";
+import { herdrEnv, releaseHerdrAgent, reportHerdrState } from "./herdr.ts";
 
 export function programStatusForSession(sessionMode: SessionMode): ProgramStatus {
   if (sessionMode.mode === "booting") {
@@ -68,16 +70,28 @@ function ProgramStatusSessionSync() {
 export function ProgramStatusSync({ sessionMode }: { sessionMode: SessionMode }) {
   const { paintCannon } = useApp();
   const status = programStatusForSession(sessionMode);
-  const previous = useRef<{ paintCannon: typeof paintCannon; status: string } | null>(null);
+  const sessionId = sessionMode.mode === "live" ? sessionMode.session.metadata.sessionId : null;
+  const previous = useRef<{
+    paintCannon: typeof paintCannon;
+    status: string;
+    sessionId: string | null;
+  } | null>(null);
 
   useLayoutEffect(() => {
     const serialized = JSON.stringify(status);
-    if (previous.current?.paintCannon === paintCannon && previous.current.status === serialized) {
+    const prev = previous.current;
+    if (
+      prev &&
+      prev.paintCannon === paintCannon &&
+      prev.status === serialized &&
+      prev.sessionId === sessionId
+    ) {
       return;
     }
     paintCannon.programStatusOSC.set(status);
-    previous.current = { paintCannon, status: serialized };
-  }, [paintCannon, status]);
+    reportHerdrState(sessionId, status);
+    previous.current = { paintCannon, status: serialized, sessionId };
+  }, [paintCannon, status, sessionId]);
 
   return null;
 }
@@ -114,6 +128,15 @@ export function ProgramStatusProvider({ children }: { children: ReactNode }) {
   const app = useApp();
   const { paintCannon } = app;
   const reportedFatalError = useRef(false);
+
+  // Tell herdr to drop the pane on exit. Fire-and-forget release, so it works
+  // from the exit handler as well as the normal cleanup path.
+  useLayoutEffect(() => {
+    if (herdrEnv() == null) return;
+    return processes.manager().registerOctoExitCleanup(async () => {
+      releaseHerdrAgent();
+    });
+  }, []);
 
   const exit = useCallback(
     (errorOrResult?: unknown) => {
