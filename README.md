@@ -1,3 +1,5 @@
+## This fork adds herdr agent reporting, only change is in the herdr-agent-reporting branch under octofriend/source/herdr.ts
+
 Octo is a small, helpful, zero-telemetry, cephalopod-flavored coding assistant.
 Octo is your friend.
 
