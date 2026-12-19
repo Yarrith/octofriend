@@ -227,11 +227,6 @@ describe("ProgramStatusSync", () => {
 
   it("re-reports when the session id becomes known", async () => {
     const stub = makeStub();
-    const originalEnv = {
-      HERDR_ENV: process.env["HERDR_ENV"],
-      HERDR_BIN_PATH: process.env["HERDR_BIN_PATH"],
-      HERDR_PANE_ID: process.env["HERDR_PANE_ID"],
-    };
     process.env["HERDR_ENV"] = "1";
     process.env["HERDR_BIN_PATH"] = stub.bin;
     process.env["HERDR_PANE_ID"] = "w1:p1";
@@ -256,10 +251,6 @@ describe("ProgramStatusSync", () => {
       expect(secondLine).toContain("-- octo --resume s1");
       act(() => renderer.unmount());
     } finally {
-      for (const [name, value] of Object.entries(originalEnv)) {
-        if (value === undefined) delete process.env[name];
-        else process.env[name] = value;
-      }
       stub.cleanup();
     }
   });
