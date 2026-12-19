@@ -40,11 +40,15 @@ function herdrPane(bin = "/bin/echo") {
   process.env["HERDR_PANE_ID"] = "w1:p1";
 }
 
-function makeStub(): { bin: string; log: string; cleanup: () => void } {
+function makeStub(delaySec = 0): { bin: string; log: string; cleanup: () => void } {
   const dir = mkdtempSync(path.join(tmpdir(), "herdr-stub-"));
   const log = path.join(dir, "log");
   const bin = path.join(dir, "stub");
-  writeFileSync(bin, `#!/bin/sh\necho "$@" >> '${log}'\n`);
+  const script =
+    delaySec > 0
+      ? `#!/bin/sh\nsleep ${delaySec}\necho "$@" >> '${log}'\n`
+      : `#!/bin/sh\necho "$@" >> '${log}'\n`;
+  writeFileSync(bin, script);
   chmodSync(bin, 0o755);
   return {
     bin,
@@ -247,12 +251,14 @@ describe("report functions", () => {
   });
 
   it("release survives the process exit", async () => {
-    const stub = makeStub();
+    const stub = makeStub(0.5);
     const fixture = path.join(path.dirname(stub.log), "child.ts");
-    const herdrSource = path.join(import.meta.dirname, "herdr.ts");
+    const sourceDir = import.meta.dirname;
+    const herdrSource = path.join(sourceDir, "herdr.ts");
+    const processManagerSource = path.join(sourceDir, "process-manager.ts");
     writeFileSync(
       fixture,
-      `import { releaseHerdrAgent } from "${herdrSource}";\nreleaseHerdrAgent();\n`,
+      `import { processes } from "${processManagerSource}";\nimport { releaseHerdrAgent } from "${herdrSource}";\nprocesses.manager().installGlobalProcessSignalHandlers();\nreleaseHerdrAgent();\nawait processes.manager().terminateOnOctoExit();\n`,
     );
     try {
       const child = Bun.spawn([process.execPath, fixture], {
