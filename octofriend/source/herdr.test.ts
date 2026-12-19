@@ -274,6 +274,7 @@ describe("report functions", () => {
         child.exited.then(() => true),
         new Promise(resolve => setTimeout(() => resolve(false), 15000)),
       ]);
+      if (!exited) child.kill();
       expect(exited).toBe(true);
       const [line] = await waitForLines(stub.log, 1, 15000);
       expect(line).toContain("pane release-agent w1:p1");
