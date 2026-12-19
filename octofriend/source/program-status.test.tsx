@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
-import { describe, expect, it, mock, spyOn, beforeEach } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import type { PaintCannon } from "paintcannon";
 import { AppContext } from "paintcannon-react/dist/src/hooks/use-app.js";
 import { useApp } from "paintcannon-react";
@@ -20,7 +20,25 @@ import { __resetHerdrStateForTests } from "./herdr.ts";
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
 
-beforeEach(() => __resetHerdrStateForTests());
+const ORIGINAL_HERDR_ENV = {
+  HERDR_ENV: process.env["HERDR_ENV"],
+  HERDR_BIN_PATH: process.env["HERDR_BIN_PATH"],
+  HERDR_PANE_ID: process.env["HERDR_PANE_ID"],
+};
+
+beforeEach(() => {
+  __resetHerdrStateForTests();
+  delete process.env["HERDR_ENV"];
+  delete process.env["HERDR_BIN_PATH"];
+  delete process.env["HERDR_PANE_ID"];
+});
+
+afterEach(() => {
+  for (const [name, value] of Object.entries(ORIGINAL_HERDR_ENV)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+});
 
 type OctoTrajectoryMode = TrajectoryMode<typeof octoAgent>;
 
