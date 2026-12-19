@@ -7,6 +7,8 @@ Octo is your friend.
 
 There is a compiled release under releases, I use that to fold it into my nixos config so no other packaged releases sorry.
 
+The rest of the readme is identical to upstream for reference.
+
 ![octofriend](https://raw.githubusercontent.com/synthetic-lab/octofriend/main/octofriend.png)
 
 ## About
