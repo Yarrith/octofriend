@@ -4,8 +4,7 @@ import { useApp } from "paintcannon-react";
 import { AppContext } from "paintcannon-react/dist/src/hooks/use-app.js";
 import { logger } from "libocto";
 import { useAppStore, type SessionMode } from "./state.ts";
-import { processes } from "./process-manager.ts";
-import { herdrEnv, releaseHerdrAgent, reportHerdrState } from "./herdr.ts";
+import { reportHerdrState } from "./herdr.ts";
 
 export function programStatusForSession(sessionMode: SessionMode): ProgramStatus {
   if (sessionMode.mode === "booting") {
@@ -128,15 +127,6 @@ export function ProgramStatusProvider({ children }: { children: ReactNode }) {
   const app = useApp();
   const { paintCannon } = app;
   const reportedFatalError = useRef(false);
-
-  // Tell herdr to drop the pane on exit. Fire-and-forget release, so it works
-  // from the exit handler as well as the normal cleanup path.
-  useLayoutEffect(() => {
-    if (herdrEnv() == null) return;
-    return processes.manager().registerOctoExitCleanup(async () => {
-      releaseHerdrAgent();
-    });
-  }, []);
 
   const exit = useCallback(
     (errorOrResult?: unknown) => {

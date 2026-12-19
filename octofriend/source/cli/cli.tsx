@@ -40,6 +40,7 @@ import { renderInteractive } from "./render-interactive.tsx";
 import { setOctoTitles } from "./titles.ts";
 import changelog from "../../../CHANGELOG.md" with { type: "text" };
 import { processes } from "../process-manager.ts";
+import { releaseHerdrAgent } from "../herdr.ts";
 import * as octoLogger from "../logger.ts";
 
 mock(logger, "log", octoLogger);
@@ -201,6 +202,7 @@ async function runMain(opts: {
     cleanedUp = true;
     restoreTitles();
     await Promise.all([toolkits.shutdownLspClients(), toolkits.mcp.shutdownMcpClients()]);
+    releaseHerdrAgent();
   };
   const unregisterCleanup = processes.manager().registerOctoExitCleanup(cleanup);
 

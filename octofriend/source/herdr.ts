@@ -16,8 +16,11 @@ const transport = new LocalTransport();
 let lastSeq = 0;
 let released = false;
 
-// Sequences must increase with every report from our source, including across
-// sessions. Monotonic-max over time so a skewed clock can't regress the number.
+// herdr rejects reports whose seq is not higher than every previous report from
+// us, so it must increase with every report from this process. Date.now() is
+// the natural candidate, with the monotonic-max guarding against the same
+// millisecond; the documented caveat (see herdr's docs) is that a backward
+// wall-clock step across sessions may reject reports until the clock passes.
 function nextSeq(): number {
   const now = Date.now();
   lastSeq = Math.max(lastSeq + 1, now);
@@ -46,6 +49,14 @@ export function herdrStateFor(status: ProgramStatus | undefined): "working" | "i
   }
 }
 
+function sessionIdForResume(sessionId: string | null): string | null {
+  // herdr re-runs this argv on restore, so it must not contain apostrophes or
+  // control characters. A sessionId that breaks that rule can still be reported
+  // (it is an opaque field), but it must not be turned into a re-run command.
+  if (sessionId == null || !/^[A-Za-z0-9._:-]+$/.test(sessionId)) return null;
+  return sessionId;
+}
+
 export function paneReportArgs(
   paneId: string,
   status: ProgramStatus,
@@ -68,10 +79,10 @@ export function paneReportArgs(
   if (status.message) args.push("--message", status.message);
   // Attaching a resume command makes the session come back in the same pane
   // after a herdr server restart. The first word must be a plain command name
-  // on the user's PATH; arguments must not contain apostrophes or controls.
-  if (sessionId) {
-    args.push("--agent-session-id", sessionId, "--", RESUME_COMMAND, "--resume", sessionId);
-  }
+  // on the user's PATH.
+  if (sessionId != null) args.push("--agent-session-id", sessionId);
+  const resumeId = sessionIdForResume(sessionId);
+  if (resumeId != null) args.push("--", RESUME_COMMAND, "--resume", resumeId);
   return args;
 }
 
@@ -90,13 +101,15 @@ export function paneReleaseArgs(paneId: string, seq: number): string[] {
 }
 
 function send(bin: string, args: string[]): void {
-  const child = transport.spawn(bin, args, {
-    detached: true,
-    stdio: "ignore",
-    surviveAfterOctoExit: true,
-  });
-  child.once("error", () => {});
-  child.once("spawn", () => child.unref());
+  try {
+    const child = transport.spawn(bin, args, {
+      detached: true,
+      stdio: "ignore",
+      surviveAfterOctoExit: true,
+    });
+    child.unref();
+    child.once("error", () => {});
+  } catch {}
 }
 
 export function reportHerdrState(
@@ -104,7 +117,7 @@ export function reportHerdrState(
   status: ProgramStatus | undefined,
 ): void {
   const env = herdrEnv();
-  if (env == null || status == null) return;
+  if (env == null || status == null || released) return;
   send(env.bin, paneReportArgs(env.paneId, status, sessionId, nextSeq()));
 }
 
@@ -114,4 +127,9 @@ export function releaseHerdrAgent(): void {
   if (env == null) return;
   released = true;
   send(env.bin, paneReleaseArgs(env.paneId, nextSeq()));
+}
+
+export function __resetHerdrStateForTests(): void {
+  lastSeq = 0;
+  released = false;
 }

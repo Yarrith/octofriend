@@ -1,6 +1,9 @@
+import { mkdtempSync, writeFileSync, chmodSync, rmSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
-import { describe, expect, it, mock, spyOn } from "bun:test";
+import { describe, expect, it, mock, spyOn, beforeEach } from "bun:test";
 import type { PaintCannon } from "paintcannon";
 import { AppContext } from "paintcannon-react/dist/src/hooks/use-app.js";
 import { useApp } from "paintcannon-react";
@@ -12,9 +15,12 @@ import {
   ProgramStatusSync,
   programStatusForSession,
 } from "./program-status.tsx";
+import { __resetHerdrStateForTests } from "./herdr.ts";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
+
+beforeEach(() => __resetHerdrStateForTests());
 
 type OctoTrajectoryMode = TrajectoryMode<typeof octoAgent>;
 
@@ -26,16 +32,18 @@ function liveSession({
   mode,
   permissionUi = { type: "idle" },
   turnState = "initial",
+  sessionId = null,
 }: {
   mode: OctoTrajectoryMode["mode"];
   permissionUi?: PermissionUiState;
   turnState?: TurnState;
+  sessionId?: string | null;
 }): SessionMode {
   return {
     mode: "live",
     liveMode: { trajectoryMode: trajectoryMode(mode), permissionUi, turnState },
     session: {
-      metadata: { sessionId: null, cwd: "/", cliArgs: { kind: "local" as const } },
+      metadata: { sessionId, cwd: "/", cliArgs: { kind: "local" as const } },
       treeId: null,
       launchId: null,
     },
@@ -127,6 +135,34 @@ describe("programStatusForSession", () => {
   });
 });
 
+function makeStub(): { bin: string; log: string; cleanup: () => void } {
+  const dir = mkdtempSync(path.join(tmpdir(), "herdr-render-"));
+  const log = path.join(dir, "log");
+  const bin = path.join(dir, "stub");
+  writeFileSync(bin, `#!/bin/sh\necho "$@" >> '${log}'\n`);
+  chmodSync(bin, 0o755);
+  return {
+    bin,
+    log,
+    cleanup: () => rmSync(dir, { recursive: true, force: true }),
+  };
+}
+
+async function waitForLines(log: string, count: number, timeoutMs = 3000): Promise<string[]> {
+  const start = Date.now();
+  for (;;) {
+    try {
+      const lines = readFileSync(log, "utf8")
+        .split("\n")
+        .filter(line => line.length > 0);
+      if (lines.length >= count) return lines;
+    } catch {}
+    if (Date.now() - start > timeoutMs)
+      throw new Error(`timed out waiting for ${count} report lines`);
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+}
+
 function createPaintCannon() {
   const set = mock();
   const paintCannon = {
@@ -169,6 +205,45 @@ describe("ProgramStatusSync", () => {
 
     act(() => renderer.unmount());
     expect(set).toHaveBeenCalledTimes(2);
+  });
+
+  it("re-reports when the session id becomes known", async () => {
+    const stub = makeStub();
+    const originalEnv = {
+      HERDR_ENV: process.env["HERDR_ENV"],
+      HERDR_BIN_PATH: process.env["HERDR_BIN_PATH"],
+      HERDR_PANE_ID: process.env["HERDR_PANE_ID"],
+    };
+    process.env["HERDR_ENV"] = "1";
+    process.env["HERDR_BIN_PATH"] = stub.bin;
+    process.env["HERDR_PANE_ID"] = "w1:p1";
+    try {
+      const { paintCannon } = createPaintCannon();
+      const app = { paintCannon, exit: mock(), waitUntilExit: async () => {} };
+      const tree = (sessionMode: SessionMode) => (
+        <AppContext.Provider value={app}>
+          <ProgramStatusSync sessionMode={sessionMode} />
+        </AppContext.Provider>
+      );
+      let renderer: TestRenderer.ReactTestRenderer;
+      act(() => {
+        renderer = TestRenderer.create(tree(liveSession({ mode: "responding" })));
+      });
+      await waitForLines(stub.log, 1);
+      act(() => {
+        renderer.update(tree(liveSession({ mode: "responding", sessionId: "s1" })));
+      });
+      const [, secondLine] = await waitForLines(stub.log, 2);
+      expect(secondLine).toContain("--agent-session-id s1");
+      expect(secondLine).toContain("-- octo --resume s1");
+      act(() => renderer.unmount());
+    } finally {
+      for (const [name, value] of Object.entries(originalEnv)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+      stub.cleanup();
+    }
   });
 });
 
