@@ -201,8 +201,8 @@ async function runMain(opts: {
     if (cleanedUp) return;
     cleanedUp = true;
     restoreTitles();
-    await Promise.all([toolkits.shutdownLspClients(), toolkits.mcp.shutdownMcpClients()]);
     releaseHerdrAgent();
+    await Promise.all([toolkits.shutdownLspClients(), toolkits.mcp.shutdownMcpClients()]);
   };
   const unregisterCleanup = processes.manager().registerOctoExitCleanup(cleanup);
 

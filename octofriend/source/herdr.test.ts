@@ -236,10 +236,41 @@ describe("report functions", () => {
       releaseHerdrAgent();
       releaseHerdrAgent();
       reportHerdrState("session-123", { state: "idle" });
+      await waitForLines(stub.log, 1);
       await new Promise(resolve => setTimeout(resolve, 50));
       const lines = readLines(stub.log);
       expect(lines).toHaveLength(1);
       expect(lines[0]).toContain("pane release-agent w1:p1");
+    } finally {
+      stub.cleanup();
+    }
+  });
+
+  it("release survives the process exit", async () => {
+    const stub = makeStub();
+    const fixture = path.join(path.dirname(stub.log), "child.ts");
+    const herdrSource = path.join(import.meta.dirname, "herdr.ts");
+    writeFileSync(
+      fixture,
+      `import { releaseHerdrAgent } from "${herdrSource}";\nreleaseHerdrAgent();\n`,
+    );
+    try {
+      const child = Bun.spawn([process.execPath, fixture], {
+        env: {
+          ...process.env,
+          HERDR_ENV: "1",
+          HERDR_BIN_PATH: stub.bin,
+          HERDR_PANE_ID: "w1:p1",
+        },
+        stdio: ["ignore", "ignore", "ignore"],
+      });
+      const exited = await Promise.race([
+        child.exited.then(() => true),
+        new Promise(resolve => setTimeout(() => resolve(false), 15000)),
+      ]);
+      expect(exited).toBe(true);
+      const [line] = await waitForLines(stub.log, 1, 15000);
+      expect(line).toContain("pane release-agent w1:p1");
     } finally {
       stub.cleanup();
     }
